@@ -1,0 +1,39 @@
+name: Windows 빌드
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - run: npm install
+      - run: cargo test -p onscene-core
+      # 태그(v0.1.0 같은)를 올리면 GitHub Releases에 설치 파일을 올려요
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 업데이트 서명 키 (GitHub 저장소 Settings > Secrets에 넣어둬요)
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        with:
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: 'ON SCENE ${{ github.ref_name }}'
+          releaseDraft: true
+          includeUpdaterJson: true
+      # 태그 없이 올린 빌드는 Actions 화면에서 내려받을 수 있게 남겨요
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ONSCENE-setup
+          path: target/release/bundle/nsis/*.exe

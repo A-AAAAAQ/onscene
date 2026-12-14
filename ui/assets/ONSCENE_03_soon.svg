@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <g id="bg">
+    <rect width="200" height="200" rx="44" fill="#111214"/>
+  </g>
+  <g id="body">
+    <path d="M28 142C26 102 54 68 96 64C134 60 168 90 172 142Z" fill="#F2F3F5"/>
+  </g>
+  <g id="eye_big">
+    <ellipse cx="90" cy="102" rx="15" ry="19" fill="#111214"/>
+  </g>
+  <g id="eye_green">
+    <ellipse cx="127" cy="98" rx="9.5" ry="12.5" fill="#2FCB7E"/>
+  </g>
+  <g id="ground_line">
+    <rect x="16" y="148" width="168" height="8" rx="4" fill="#F2F3F5"/>
+  </g>
+</svg>

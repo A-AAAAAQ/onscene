@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <g id="bg">
+    <rect width="200" height="200" rx="44" fill="#111214"/>
+  </g>
+  <g id="body">
+    <path d="M34 142C30 88 58 46 98 42C138 38 168 76 166 142Z" fill="#F2F3F5"/>
+  </g>
+  <g id="eye_big">
+    <ellipse cx="88" cy="84" rx="17" ry="21" fill="#111214"/>
+  </g>
+  <g id="eye_red">
+    <ellipse cx="128" cy="80" rx="11.5" ry="14.5" fill="#F0303A"/>
+  </g>
+  <g id="bang_bar">
+    <rect x="158" y="12" width="8" height="22" rx="4" fill="#F0303A"/>
+  </g>
+  <g id="bang_dot">
+    <circle cx="162" cy="42" r="4.5" fill="#F0303A"/>
+  </g>
+  <g id="ground_line">
+    <rect x="16" y="148" width="168" height="8" rx="4" fill="#F2F3F5"/>
+  </g>
+</svg>

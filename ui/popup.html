@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>ON SCENE 알림</title>
+<link rel="stylesheet" href="./style.css">
+<style>
+html, body { background: transparent !important; overflow: hidden; }
+#stack { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 10px; padding: 0 16px 0 16px; }
+.wrap { position: relative; }
+.wrap.peek { padding-top: 48px; }
+.peeker { position: absolute; left: 22px; top: 0; }
+.card { position: relative; border-radius: 12px; background: var(--panel); outline: 1px solid var(--line); overflow: hidden; box-shadow: var(--shadow); cursor: pointer; animation: slideIn .32s cubic-bezier(.2,.9,.3,1.15); }
+.card.out { animation: slideOut .22s ease-in forwards; }
+@keyframes slideIn { from { transform: translateX(110%); } }
+@keyframes slideOut { to { transform: translateX(110%); opacity: 0; } }
+.peek .peeker { animation: peekUp .5s .2s cubic-bezier(.34,1.56,.64,1) both; }
+@keyframes peekUp { from { transform: translateY(44px); opacity: 0; } }
+.pic { position: relative; aspect-ratio: 16/9; background: var(--card); }
+.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pic .badge { left: 10px; top: 10px; padding: 3px 8px; border-radius: 4px; font-size: 11px; }
+.x { position: absolute; right: 8px; top: 8px; width: 28px; height: 28px; border-radius: 14px; background: rgba(17,18,20,.85); color: #F2F3F5; display: flex; align-items: center; justify-content: center; }
+.x:hover { background: #111214; }
+.body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 3px; }
+.from { font-size: 11px; color: var(--muted); }
+.head { font-size: 15px; font-weight: 700; }
+.ttl { font-size: 12.5px; color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.at { font-size: 12.5px; font-weight: 700; color: var(--green-text); }
+.go { margin-top: 10px; height: 38px; border-radius: 8px; background: var(--red-btn); color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.go.gray { background: var(--card); color: var(--text); }
+.bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--red); transform-origin: left; }
+.card:hover .bar { animation-play-state: paused !important; }
+.toastcard { display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; border-radius: 12px; background: var(--panel); outline: 1px solid var(--line); box-shadow: var(--shadow); animation: slideIn .28s cubic-bezier(.2,.9,.3,1.15); margin-left: auto; width: 300px; }
+.toastcard.out { animation: slideOut .22s ease-in forwards; }
+.toastcard .t { font-size: 13px; font-weight: 700; }
+.toastcard .s { font-size: 12px; color: var(--text2); }
+.toastcard .s .tc { color: var(--red-text); }
+</style>
+</head>
+<body>
+<div id="stack" aria-live="polite"></div>
+<script type="module" src="./popup.js"></script>
+</body>
+</html>
