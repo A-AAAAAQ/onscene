@@ -21,7 +21,7 @@ const snap = {
   nextRun: iso(now + 40e3),
   settings: {
     intervalSec: 60, popupSeconds: 20, sound: true, theme: q.get('theme') || 'dark', launchAtStartup: true,
-    autoOpen: false, alertScheduled: true, markHotkey: 'Ctrl+Shift+M', onboarded: !q.has('empty'), paused: false, deferFullscreen: true,
+    autoOpen: false, alertScheduled: true, markHotkey: 'Ctrl+Shift+M', onboarded: !q.has('empty'), paused: false, deferFullscreen: true, openInApp: true,
     channels: q.has('empty') ? [] : [
       { handle: '@RESCENE_official', name: '리센느', live: true, premiere: true, enabled: true },
       { handle: '@helloiamwoninicetomeetyou', name: '원이', live: false, premiere: true, enabled: true },
@@ -51,6 +51,12 @@ if (!q.has('empty')) {
     mark(2, vid(2), '[지난 방송 제목]', '리센느', 3720, now - 2 * D - 3 * H, '[메모]'),
     mark(3, vid(2), '[지난 방송 제목]', '리센느', 812, now - 2 * D - 3.8 * H, ''),
   ];
+}
+
+if (q.has('many')) {
+  ['아이브', '르세라핌', '뉴진스', '엔믹스', '키키', '하츠투하츠', '이즈나', '아일릿'].forEach((n, i) =>
+    snap.settings.channels.push({ handle: '@ch' + i + 'xx', name: n, live: true, premiere: true, enabled: true }));
+  snap.history.push(ev(30, 'live', '@ch2xx', '뉴진스', '[지난 방송 제목]', now - D - 3 * H), ev(31, 'live', '@ch5xx', '하츠투하츠', '[지난 방송 제목]', now - 2 * D));
 }
 
 function views() {

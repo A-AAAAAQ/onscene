@@ -2,6 +2,7 @@ mod store;
 mod tray;
 mod popup;
 mod update;
+mod viewer;
 
 use chrono::Utc;
 use onscene_core::{fetch::HttpFetcher, model::*, Engine};
@@ -269,7 +270,7 @@ fn spawn_checker(app: AppHandle) {
             for ev in alerts.iter().filter(|_| !paused) {
                 popup::alert(&app, ev);
                 if auto_open && matches!(ev.kind, AlertKind::Live | AlertKind::PremiereStart) {
-                    let _ = tauri_plugin_opener::open_url(&ev.url, None::<&str>);
+                    let _ = viewer::open_video(&app, &ev.url);
                 }
             }
             tokio::select! {
@@ -346,6 +347,7 @@ pub fn run() {
             popup::popup_hide,
             popup::popup_open,
             update::check_update,
+            viewer::open_video_cmd,
             update::install_update,
         ])
         .run(tauri::generate_context!())

@@ -12,6 +12,8 @@ const S = {
   listening: false,
   addErr: '',
   update: null,
+  addOpen: false,
+  tlAll: false,
   updating: false,
   pending: false,
 };
@@ -36,7 +38,7 @@ function render() {
   let body;
   if (!s.settings.onboarded) body = onboarding();
   else if (S.settingsOpen) body = settingsView();
-  else body = titlebar() + tally() + banners() + main();
+  else body = titlebar() + tally() + banners() + main() + (S.addOpen ? addModal() : '');
   $app.innerHTML = body;
   scroll.forEach(([k, t]) => { const el = document.querySelector(`[data-keep-scroll="${k}"]`); if (el) el.scrollTop = t; });
   tickClocks();
@@ -75,7 +77,9 @@ function chipState(c) {
 
 function tally() {
   const s = S.snap, set = s.settings;
-  const chips = s.channels.map((c) => {
+  const order = { live: 0, soon: 1, error: 2, '': 3, off: 4 };
+  const sorted = [...s.channels].sort((a, b) => order[chipState(a)[0]] - order[chipState(b)[0]]);
+  const chips = sorted.map((c) => {
     const [cls, st] = chipState(c);
     return `<button class="chip ${cls}" data-act="open" data-url="${esc(c.onAir ? c.onAir.url : chUrl(c.handle))}" title="${esc(c.onAir ? '방송 열기' : '채널 열기')}"><span class="dot"></span><b>${esc(c.name)}</b><span class="st">${st}</span></button>`;
   }).join('');
@@ -141,7 +145,8 @@ function stage() {
       <h1 title="${esc(a.title)}">${esc(a.title)}</h1>
       ${others ? `<div class="others">${esc(others)}도 방송 중이에요</div>` : ''}
       <div class="actions">
-        <button class="btn red" data-act="open" data-url="${esc(a.url)}">${prem ? '최초 공개 보러 가기' : '방송 보러 가기'}</button>
+        <div style="display:flex;gap:8px"><button class="btn red grow" data-act="open" data-url="${esc(a.url)}">${prem ? '최초 공개 보기' : '방송 보기'}</button>
+        <button class="btn" style="width:44px;padding:0" data-act="open" data-ext="1" data-url="${esc(a.url)}" aria-label="브라우저에서 열기" title="브라우저에서 열기">${icon('ext', 16)}</button></div>
         <button class="btn" data-act="mark" data-handle="${esc(c.handle)}">${icon('flag', 16)}마킹${s.settings.markHotkey ? `<span class="kbd">${esc(s.settings.markHotkey)}</span>` : ''}</button>
       </div>
     </div>`;
@@ -188,7 +193,21 @@ function timeline() {
     return `<span class="${cls}">${esc(r.label(i, r.from))}</span>`;
   }).join('');
   const minW = S.scale === 'day' ? 0.6 : S.scale === 'week' ? 1.2 : 0.5;
-  const rows = s.channels.map((c) => {
+  // 채널마다 이 기간의 활동(지난 방송·예정·마킹)을 모아서, 방송 중 → 최근 활동 순으로 정렬
+  const inRange = (t) => { const x = new Date(t).getTime(); return x >= r.from && x <= r.to; };
+  const activity = (c) => {
+    const times = [
+      ...s.history.filter((e) => e.handle === c.handle && (e.kind === 'live' || e.kind === 'premiere_start')).map((e) => e.at),
+      ...s.upcoming.filter((u) => u.handle === c.handle && u.start).map((u) => u.start),
+      ...s.marks.filter((m) => m.handle === c.handle).map((m) => m.at),
+    ].filter(inRange).map((t) => new Date(t).getTime());
+    return times.length ? Math.max(...times) : 0;
+  };
+  const ranked = s.channels.map((c) => ({ c, act: c.onAir ? Infinity : activity(c) })).sort((a, b) => b.act - a.act);
+  const many = s.channels.length > 4;
+  const quiet = ranked.filter((x) => !x.act).length;
+  const shown = (many && !S.tlAll ? ranked.filter((x) => x.act) : ranked).map((x) => x.c);
+  const rows = shown.map((c) => {
     const past = s.history.filter((e) => e.handle === c.handle && (e.kind === 'live' || e.kind === 'premiere_start'));
     let clips = past.map((e) => {
       const start = e.start && e.kind === 'live' ? e.start : e.at;
@@ -204,16 +223,24 @@ function timeline() {
     }).join('');
     return `<div class="tl-row">${clips.join('')}${ticks}</div>`;
   }).join('');
-  const names = s.channels.map((c) => {
+  const names = shown.map((c) => {
     const [cls] = chipState(c);
     const col = cls === 'live' ? 'var(--red)' : cls === 'soon' ? 'var(--green)' : cls === 'error' ? 'var(--amber)' : 'var(--dash)';
     return `<div class="tl-name"><span class="dot" style="background:${col}"></span><span class="ellipsis">${esc(c.name)}</span></div>`;
   }).join('');
   const nowX = pct(Date.now());
-  return `<section class="panel timeline" aria-label="타임라인"><div class="tl-head"><span class="label">TIMELINE</span><div class="grow"></div>
+  const toggle = many && quiet ? `<button class="fchip" style="height:28px;font-size:12px" data-act="tl-all" aria-pressed="${S.tlAll}">${S.tlAll ? '활동 있는 채널만' : `조용한 채널 ${quiet}개 더 보기`}</button>` : '';
+  const empty = !shown.length ? `<div class="empty-mini" style="height:100%">이 기간에 방송한 채널이 없어요</div>` : '';
+  return `<section class="panel timeline ${many ? 'compact' : ''}" style="height:${tlHeight(shown.length, many)}px" aria-label="타임라인"><div class="tl-head"><span class="label">TIMELINE</span><div class="grow"></div>${toggle}
   <div class="seg" role="group" aria-label="기간">${[['day', '일'], ['week', '주'], ['month', '월']].map(([k, l]) => `<button aria-pressed="${S.scale === k}" data-act="scale" data-v="${k}">${l}</button>`).join('')}</div></div>
-  <div class="tl-body" data-keep-scroll="tl"><div class="tl-names">${names}</div><div class="tl-grid"><div class="tl-days" style="grid-template-columns:repeat(${r.cols},minmax(0,1fr))">${days}</div>
-  <div class="tl-rows">${rows}</div><span class="nowline" style="left:${nowX}%"></span></div></div></section>`;
+  ${empty || `<div class="tl-body" data-keep-scroll="tl"><div class="tl-names">${names}</div><div class="tl-grid"><div class="tl-days" style="grid-template-columns:repeat(${r.cols},minmax(0,1fr))">${days}</div>
+  <div class="tl-rows">${rows}</div><span class="nowline" style="left:${nowX}%"></span></div></div>`}</section>`;
+}
+
+// 채널 수에 맞춰 타임라인 높이: 2~3개는 지금처럼, 많으면 줄을 얇게 하고 6줄까지 보이다가 스크롤
+function tlHeight(n, many) {
+  const row = many ? 36 : 56;
+  return 40 + 28 + Math.max(1, Math.min(n, many ? 6 : 3)) * row + 8;
 }
 
 function clip(left, width, cls, label, url, tip) {
@@ -315,7 +342,7 @@ function channelRows(withControls = true) {
   return S.snap.channels.map((c) => {
     const cfg = S.snap.settings.channels.find((x) => x.handle === c.handle) || {};
     return `<div class="chrow"><div class="avatar">${c.avatar && isApp ? `<img src="${esc(c.avatar)}" alt="">` : esc((c.name || '?').slice(0, 1))}</div>
-    <div class="meta">${withControls ? `<input class="name-input" data-rename="${esc(c.handle)}" value="${esc(cfg.name || '')}" placeholder="${esc(c.name)}" aria-label="표시 이름">` : `<span class="t">${esc(c.name)}</span>`}
+    <div class="meta">${withControls ? `<span style="display:flex;align-items:center;gap:2px"><input class="name-input" data-rename="${esc(c.handle)}" value="${esc(cfg.name || '')}" placeholder="${esc(c.name)}" aria-label="${esc(c.name)} 표시 이름" title="눌러서 이름 바꾸기"><button class="ibtn sm" style="width:28px;height:28px;flex-shrink:0" data-act="edit-name" data-h="${esc(c.handle)}" aria-label="이름 바꾸기" title="이름 바꾸기">${icon('edit', 14)}</button></span>` : `<span class="t">${esc(c.name)}</span>`}
     <span class="s">${esc(c.handle)}${c.status === 'error' ? ` · <span style="color:var(--amber-text)">${esc(c.error || '확인 실패')}</span>` : ''}</span></div>
     ${withControls ? `<button class="mini-toggle r" aria-pressed="${c.live}" data-act="ch-flag" data-h="${esc(c.handle)}" data-k="live">라이브</button>
     <button class="mini-toggle g" aria-pressed="${c.premiere}" data-act="ch-flag" data-h="${esc(c.handle)}" data-k="premiere">최초 공개</button>
@@ -354,6 +381,7 @@ function setGeneral() {
   const s = S.snap.settings;
   return `${pageHead('일반', '')}<div class="panel section">
   ${srow('컴퓨터를 켤 때 실행', '트레이에서 조용히 시작해요', sw('launchAtStartup', s.launchAtStartup, '시작 시 실행'))}
+  ${srow('방송을 앱 안에서 보기', '끄면 기본 브라우저로 열어요. 앱 안 플레이어에서도 채팅과 댓글을 쓸 수 있어요(유튜브 로그인 필요)', sw('openInApp', s.openInApp !== false, '방송을 앱 안에서 보기'))}
   ${srow('확인 주기', '짧을수록 빨리 알지만 요청이 늘어요', `<select class="select" data-set="intervalSec">${[30, 60, 120, 300].map((v) => `<option value="${v}" ${s.intervalSec === v ? 'selected' : ''}>${v < 60 ? `${v}초` : `${v / 60}분`}마다</option>`).join('')}</select>`)}
   ${srow('테마', '', `<select class="select" data-set="theme">${[['system', '시스템 설정 따르기'], ['dark', '어둡게'], ['light', '밝게']].map(([v, l]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
   </div>`;
@@ -363,6 +391,15 @@ function setAbout() {
   return `${pageHead('정보', '')}<div class="panel about">${mascot('watch', 72, { bg: 'var(--panel)' })}<div class="meta"><span class="t" style="font-size:16px;font-weight:700">ON SCENE ${esc(S.snap.version)}</span>
   <span class="s">비공식 팬 제작 · 비상업 · 유튜브와 관련 없는 개인 프로젝트예요</span><span class="s">아무 데이터도 수집하거나 보내지 않아요. 모든 기록은 이 컴퓨터에만 저장돼요.</span></div></div>
   <div class="panel section">${srow('업데이트', S.update ? `새 버전 ${esc(S.update.version)}이 있어요` : '새 버전이 나오면 자동으로 알려드려요', `<button class="btn sm" data-act="${S.update ? 'install-update' : 'check-update'}">${S.update ? '지금 업데이트' : '확인'}</button>`)}${srow('글꼴', 'Noto Sans KR · SIL Open Font License', '')}${srow('앱 종료', '트레이에서도 사라지고 알림이 멈춰요', `<button class="btn sm" data-act="quit">종료</button>`)}</div>`;
+}
+
+// ---------------- 채널 추가 창 ----------------
+function addModal() {
+  return `<div class="modal-bg" data-act="add-close"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
+  <div style="display:flex;align-items:center;gap:12px">${mascot('watch', 44, { bg: 'var(--panel)' })}<h2 id="add-title" class="grow" style="margin:0;font-size:18px">채널 추가</h2>
+  <button class="ibtn sm" data-act="add-close" aria-label="닫기">${icon('x', 16)}</button></div>
+  <div>${addLine('add-quick')}</div>
+  <div style="font-size:12.5px;color:var(--muted)">이름이나 알림 종류는 설정 > 채널에서 바꿀 수 있어요</div></div>`;
 }
 
 // ---------------- 첫 실행 ----------------
@@ -418,6 +455,7 @@ async function addChannel(inputId) {
     S.addErr = '';
     el.value = '';
     el.blur();
+    if (inputId === 'add-quick') { S.addOpen = false; toast('채널을 추가했어요. 1분 안에 확인을 시작해요'); }
     await refresh();
     document.getElementById(inputId)?.focus();
   } catch (e) {
@@ -432,12 +470,15 @@ const actions = {
   tab: (el) => { S.tab = el.dataset.v; render(); },
   scale: (el) => { S.scale = el.dataset.v; render(); },
   filter: (el) => { S.filter = el.dataset.v; render(); },
-  open: (el) => openUrl(el.dataset.url),
+  open: (el) => openUrl(el.dataset.url, el.dataset.ext === '1'),
   theme: () => saveSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }),
   settings: () => { S.settingsOpen = true; render(); },
   'settings-close': () => { S.settingsOpen = false; S.listening = false; render(); },
   'set-sec': (el) => { S.setSec = el.dataset.v; S.listening = false; render(); },
-  'add-channel': () => { S.settingsOpen = true; S.setSec = 'channels'; render(); document.getElementById('add-set')?.focus(); },
+  'add-channel': () => { S.addOpen = true; S.addErr = ''; render(); document.getElementById('add-quick')?.focus(); },
+  'add-close': () => { S.addOpen = false; S.addErr = ''; render(); },
+  'tl-all': () => { S.tlAll = !S.tlAll; render(); },
+  'edit-name': (el) => { const i = document.querySelector(`[data-rename="${CSS.escape(el.dataset.h)}"]`); i?.focus(); i?.select(); },
   'add-submit': (el) => addChannel(el.dataset.for),
   'check-now': () => call('check_now'),
   pause: () => { const p = !S.snap.settings.paused; saveSettings({ paused: p }); toast(p ? '알림을 잠시 멈췄어요' : '알림을 다시 켰어요'); },
@@ -518,6 +559,7 @@ document.addEventListener('keydown', (e) => {
   const el = e.target;
   if (e.key === 'Enter' && el.id?.startsWith('add-')) { e.preventDefault(); addChannel(el.id); }
   else if (e.key === 'Enter' && el.matches('.note, .name-input')) el.blur();
+  else if (e.key === 'Escape' && S.addOpen) { S.addOpen = false; render(); }
   else if (e.key === 'Escape' && S.settingsOpen && !el.matches('input')) { S.settingsOpen = false; render(); }
 });
 

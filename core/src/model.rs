@@ -39,6 +39,8 @@ pub struct Settings {
     pub paused: bool,
     /// 게임·전체화면 중에는 팝업을 미뤘다가 끝나면 띄우기
     pub defer_fullscreen: bool,
+    /// 방송을 앱 안 플레이어 창에서 열기 (끄면 기본 브라우저)
+    pub open_in_app: bool,
     pub channels: Vec<ChannelCfg>,
 }
 
@@ -56,6 +58,7 @@ impl Default for Settings {
             onboarded: false,
             paused: false,
             defer_fullscreen: true,
+            open_in_app: true,
             channels: vec![],
         }
     }

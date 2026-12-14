@@ -142,11 +142,8 @@ pub fn popup_hide(app: AppHandle) {
     }
 }
 
-/// 카드를 눌렀을 때: 유튜브 열기
+/// 카드를 눌렀을 때: 설정에 따라 앱 안 플레이어나 브라우저로 열기
 #[tauri::command]
-pub fn popup_open(url: String) -> Result<(), String> {
-    if !(url.starts_with("https://www.youtube.com/") || url.starts_with("https://youtube.com/")) {
-        return Err("유튜브 주소만 열 수 있어요".into());
-    }
-    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+pub fn popup_open(app: AppHandle, url: String) -> Result<(), String> {
+    crate::viewer::open_video(&app, &url)
 }
