@@ -118,7 +118,7 @@ function main() {
     case 'schedule': return scheduleView();
     case 'marks': return marksView();
     case 'archive': return archiveView();
-    case 'player': return S.player ? playerView() : homeView();
+    case 'player': if (S.player) S.player.where = 'tab'; return S.player ? playerView() : homeView();
     default: return homeView();
   }
 }
@@ -140,16 +140,26 @@ function stage() {
   if (airing.length) {
     const c = airing[0], a = c.onAir, prem = c.status === 'premiere';
     const others = airing.slice(1).map((x) => x.name).join(', ');
-    return `<div class="screen">${thumbImg(a.videoId, true)}
+    const inApp = isApp && s.settings.openInApp !== false;
+    const playingHere = inApp && S.player && S.player.where === 'stage' && S.player.url.includes(a.videoId);
+    const screen = playingHere
+      ? `<div id="player-slot" class="screen stage-slot"><div class="empty-mini">불러오는 중</div></div>`
+      : `<div class="screen">${thumbImg(a.videoId, true)}
       <span class="badge ${prem ? 'green' : ''}"><i></i>${prem ? '최초 공개' : 'LIVE'}</span>
-      ${a.startedAt ? `<span class="elapsed mono" data-since="${a.startedAt}"></span>` : ''}</div>
+      ${a.startedAt ? `<span class="elapsed mono" data-since="${a.startedAt}"></span>` : ''}
+      ${inApp ? `<button class="play-here" data-act="play-here" data-url="${esc(a.url)}" aria-label="여기서 재생">${icon('play', 30, 0)}</button>` : ''}</div>`;
+    const mainBtn = playingHere
+      ? `<button class="btn red grow" data-act="play-big">크게 보기</button>
+        <button class="btn" style="width:44px;padding:0" data-act="player-close" aria-label="재생 닫기" title="재생 닫기">${icon('x', 16)}</button>`
+      : `<button class="btn red grow" data-act="${inApp ? 'play-here' : 'open'}" data-url="${esc(a.url)}">${prem ? '최초 공개 보기' : '방송 보기'}</button>`;
+    return `${screen}
     <div class="now">
       <div class="kicker ${prem ? 'green' : ''}">NOW ON SCENE</div>
       <div class="ch">${esc(c.name)}</div>
       <h1 title="${esc(a.title)}">${esc(a.title)}</h1>
       ${others ? `<div class="others">${esc(others)}도 방송 중이에요</div>` : ''}
       <div class="actions">
-        <div style="display:flex;gap:8px"><button class="btn red grow" data-act="open" data-url="${esc(a.url)}">${prem ? '최초 공개 보기' : '방송 보기'}</button>
+        <div style="display:flex;gap:8px">${mainBtn}
         <button class="btn" style="width:44px;padding:0" data-act="open" data-ext="1" data-url="${esc(a.url)}" aria-label="브라우저에서 열기" title="브라우저에서 열기">${icon('ext', 16)}</button></div>
         <button class="btn" data-act="mark" data-handle="${esc(c.handle)}">${icon('flag', 16)}마킹${s.settings.markHotkey ? `<span class="kbd">${esc(s.settings.markHotkey)}</span>` : ''}</button>
       </div>
@@ -284,7 +294,7 @@ let lastBounds = '';
 function syncPlayer() {
   if (!isApp) return;
   const slot = document.getElementById('player-slot');
-  const show = slot && S.tab === 'player' && S.player && !S.settingsOpen && !S.addOpen && S.snap.settings.onboarded;
+  const show = slot && S.player && !S.settingsOpen && !S.addOpen && S.snap.settings.onboarded;
   const r = show ? slot.getBoundingClientRect() : { x: 0, y: 0, width: 0, height: 0 };
   const b = [r.x, r.y, r.width, r.height].map(Math.round);
   const key = b.join(',');
@@ -533,6 +543,8 @@ const actions = {
   hotkey: () => { S.listening = !S.listening; render(); },
   quit: () => call('quit_app'),
   'legacy-off': async () => { try { await call('disable_legacy'); S.legacy = false; render(); toast('다음부터 예전 버전은 실행되지 않아요. 트레이에 남은 예전 아이콘은 종료해 주세요.'); } catch (e) { toast(String(e)); } },
+  'play-here': (el) => { S.playWhere = 'stage'; openUrl(el.dataset.url); },
+  'play-big': () => { S.player.where = 'tab'; S.tab = 'player'; lastBounds = ''; render(); },
   'player-close': () => { call('player_close'); S.player = null; S.tab = 'home'; lastBounds = ''; render(); },
   'player-ext': async () => { const u = (await call('player_url')) || S.player.url; openUrl(u, true); },
   'open-log': () => call('open_log_folder').catch((e) => toast(String(e))),
@@ -626,6 +638,12 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   on('snapshot', (snap) => { S.snap = snap; render(); });
   on('update', (u) => { S.update = u; render(); });
   on('notice', (m) => toast(m));
-  on('player-open', (url) => { S.player = { url }; S.tab = 'player'; S.settingsOpen = false; S.addOpen = false; lastBounds = ''; render(); });
+  on('player-open', (url) => {
+    const where = S.playWhere || 'tab';
+    S.playWhere = null;
+    S.player = { url, where };
+    if (where === 'tab') S.tab = 'player'; else S.tab = 'home';
+    S.settingsOpen = false; S.addOpen = false; lastBounds = ''; render();
+  });
   S.browsers = await call('browsers_installed').catch(() => []);
 })();

@@ -282,3 +282,10 @@ a { color: inherit; text-decoration: none; }
 .player-bar .meta .t { font-size: 14px; font-weight: 500; }
 .player-slot { flex: 1; min-height: 0; border-radius: 12px; background: #000; overflow: hidden; display: flex; }
 .toast.top { top: 64px; bottom: auto; }
+
+/* 홈 무대에서 바로 재생 */
+.play-here { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 72px; height: 72px; border-radius: 50%; background: rgba(17,18,20,.72); color: #fff; display: flex; align-items: center; justify-content: center; padding-left: 4px; }
+.play-here svg { fill: currentColor; }
+.play-here:hover { background: var(--red-btn); }
+.stage-slot { background: #000; display: flex; }
+.stage:has(.stage-slot) .screen { max-width: 68%; max-height: none; height: 100%; aspect-ratio: auto; flex: 1 1 68%; }
