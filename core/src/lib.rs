@@ -32,6 +32,8 @@ pub struct Runtime {
 
 #[derive(Clone)]
 pub struct Engine {
+    /// 채널을 실패로 표시하진 않지만 기록해 둘 오류 (채널, 내용). 한 번 돌 때마다 비워요.
+    pub soft_errors: Vec<(String, String)>,
     pub settings: Settings,
     pub state: State,
     pub runtime: BTreeMap<String, Runtime>,
@@ -44,7 +46,7 @@ pub fn channel_url(handle: &str) -> String {
 
 impl Engine {
     pub fn new(settings: Settings, state: State) -> Self {
-        Self { settings, state, runtime: BTreeMap::new(), last_run: None }
+        Self { soft_errors: vec![], settings, state, runtime: BTreeMap::new(), last_run: None }
     }
 
     fn display_name(&self, handle: &str) -> String {
@@ -84,7 +86,7 @@ impl Engine {
         if self.state.channels.get(handle).map_or(false, |c| c.id.is_some()) {
             return Ok(());
         }
-        let html = f.get(&channel_url(handle)).await?;
+        let html = f.get(&channel_url(handle)).await.map_err(|e| format!("채널 정보: {e}"))?;
         if !parse::looks_like_youtube(&html) {
             return Err("유튜브 페이지를 읽지 못함".into());
         }
@@ -105,7 +107,7 @@ impl Engine {
         let mut on_air = None;
 
         if cfg.live {
-            let html = f.get(&format!("{}/live", channel_url(&cfg.handle))).await?;
+            let html = f.get(&format!("{}/live", channel_url(&cfg.handle))).await.map_err(|e| format!("라이브 확인: {e}"))?;
             if !parse::looks_like_youtube(&html) {
                 return Err("유튜브 페이지 구조가 바뀌었거나 접속이 막힘".into());
             }
@@ -123,8 +125,14 @@ impl Engine {
         }
 
         if cfg.premiere {
-            if let Some(p) = self.check_premieres(f, cfg, now, out).await? {
-                on_air.get_or_insert(p);
+            match self.check_premieres(f, cfg, now, out).await {
+                Ok(Some(p)) => {
+                    on_air.get_or_insert(p);
+                }
+                Ok(None) => {}
+                // 라이브는 확인됐으면 최초 공개 쪽 실패는 다음 확인 때 다시 시도
+                Err(e) if cfg.live => self.soft_errors.push((cfg.handle.clone(), e)),
+                Err(e) => return Err(e),
             }
         }
         Ok(on_air)
@@ -135,7 +143,7 @@ impl Engine {
         let Some(cid) = self.state.channels.get(&handle).and_then(|c| c.id.clone()) else {
             return Ok(None);
         };
-        let xml = f.get(&format!("https://www.youtube.com/feeds/videos.xml?channel_id={cid}")).await?;
+        let xml = f.get(&format!("https://www.youtube.com/feeds/videos.xml?channel_id={cid}")).await.map_err(|e| format!("새 영상 목록: {e}"))?;
         let feed = parse::parse_feed(&xml);
         let first_scan = !self.state.seen.values().any(|h| h == &handle);
 
@@ -152,7 +160,7 @@ impl Engine {
                 break;
             }
             checked += 1;
-            let vi = parse::parse_watch_page(&f.get(&watch_url(&item.video_id)).await?);
+            let vi = parse::parse_watch_page(&f.get(&watch_url(&item.video_id)).await.map_err(|e| format!("영상 확인: {e}"))?);
             if !vi.is_live_content && (vi.is_upcoming || vi.is_live_now) {
                 let title = if vi.title.is_empty() { item.title.clone() } else { vi.title.clone() };
                 self.state.pending.insert(
@@ -176,7 +184,7 @@ impl Engine {
             if fresh || !due {
                 continue;
             }
-            let vi = parse::parse_watch_page(&f.get(&watch_url(&id)).await?);
+            let vi = parse::parse_watch_page(&f.get(&watch_url(&id)).await.map_err(|e| format!("최초 공개 확인: {e}"))?);
             self.state.pending.get_mut(&id).unwrap().last_check = now;
             self.update_premiere(&id, &vi, now, out);
         }
@@ -225,6 +233,7 @@ impl Engine {
     /// 켜져 있는 모든 채널을 한 번 확인해요.
     pub async fn tick(&mut self, f: &dyn Fetcher, now: DateTime<Utc>) -> Vec<AlertEvent> {
         let mut out = vec![];
+        self.soft_errors.clear();
         let channels: Vec<ChannelCfg> = self.settings.channels.iter().filter(|c| c.enabled).cloned().collect();
         for cfg in channels {
             let result = self.check_channel(f, &cfg, now, &mut out).await;
@@ -540,7 +549,7 @@ mod tests {
         e.tick(&fake, t0).await;
         let c = &e.snapshot(None, false, "").channels[0];
         assert_eq!(c.status, ChannelStatus::Error);
-        assert_eq!(c.error.as_deref(), Some("인터넷 연결 안 됨"));
+        assert_eq!(c.error.as_deref(), Some("라이브 확인: 인터넷 연결 안 됨"));
         // 다시 되면 바로 복구
         fake.set("https://www.youtube.com/@RESCENE_official/live", "ytInitialData offline");
         e.tick(&fake, t0).await;
@@ -605,6 +614,21 @@ mod tests {
         let s = e.snapshot(None, false, "");
         assert!(s.upcoming.is_empty());
         assert_eq!(s.channels[0].status, ChannelStatus::Idle);
+    }
+
+    #[tokio::test]
+    async fn feed_failure_does_not_break_live() {
+        let fake = Fake::new();
+        base(&fake);
+        fake.fail(&format!("https://www.youtube.com/feeds/videos.xml?channel_id={CID}"));
+        fake.set("https://www.youtube.com/@RESCENE_official/live", &live_html("LIVEVIDEO02"));
+        let mut e = engine();
+        for _ in 0..4 {
+            e.tick(&fake, Utc::now()).await;
+        }
+        let c = &e.snapshot(None, false, "").channels[0];
+        assert_eq!(c.status, ChannelStatus::Live);
+        assert!(e.soft_errors[0].1.starts_with("새 영상 목록"));
     }
 
     #[test]

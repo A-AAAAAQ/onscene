@@ -251,11 +251,21 @@ fn spawn_checker(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let fetcher = HttpFetcher::new();
         let sh = app.state::<Arc<Shared>>().inner().clone();
+        let mut logged: std::collections::HashMap<String, String> = Default::default();
         loop {
             *sh.checking.lock().unwrap() = true;
             broadcast(&app);
             let mut work = sh.engine.lock().unwrap().clone();
             let alerts = work.tick(&fetcher, Utc::now()).await;
+            // 확인 실패를 기록 파일에 남겨요 (같은 내용은 한 번만)
+            let mut now_errs: Vec<(String, String)> = work.soft_errors.clone();
+            now_errs.extend(work.runtime.iter().filter_map(|(h, r)| r.error.clone().map(|e| (h.clone(), e))));
+            for (h, e) in &now_errs {
+                if logged.get(h) != Some(e) {
+                    browser::log(&app, &format!("{h} 확인 실패: {e}"));
+                }
+            }
+            logged = now_errs.into_iter().collect();
             let (interval, auto_open, paused) = {
                 let mut e = sh.engine.lock().unwrap();
                 e.merge_tick(work);
