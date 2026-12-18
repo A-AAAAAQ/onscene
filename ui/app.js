@@ -12,6 +12,7 @@ const S = {
   listening: false,
   addErr: '',
   update: null,
+  player: null,
   browsers: [],
   addOpen: false,
   tlAll: false,
@@ -43,14 +44,15 @@ function render() {
   $app.innerHTML = body;
   scroll.forEach(([k, t]) => { const el = document.querySelector(`[data-keep-scroll="${k}"]`); if (el) el.scrollTop = t; });
   tickClocks();
+  syncPlayer();
 }
 
 function titlebar(title) {
   const dark = document.documentElement.dataset.theme === 'dark';
   const tabs = title
     ? `<div class="tabs-wrap" data-tauri-drag-region><div style="font-size:15px;font-weight:700">${esc(title)}</div></div>`
-    : `<nav class="tabs-wrap" aria-label="화면" data-tauri-drag-region><div class="tabs" role="tablist">${TABS.map(([k, l]) =>
-        `<button class="tab" role="tab" aria-selected="${S.tab === k}" data-act="tab" data-v="${k}">${l}${k === 'marks' && S.snap.marks.length ? `<span class="count">${S.snap.marks.length}</span>` : ''}</button>`).join('')}</div></nav>`;
+    : `<nav class="tabs-wrap" aria-label="화면" data-tauri-drag-region><div class="tabs" role="tablist">${[...TABS, ...(S.player ? [['player', '플레이어']] : [])].map(([k, l]) =>
+        `<button class="tab" role="tab" aria-selected="${S.tab === k}" data-act="tab" data-v="${k}">${k === 'player' ? '<span class="dot" style="width:6px;height:6px;background:var(--red)"></span>' : ''}${l}${k === 'marks' && S.snap.marks.length ? `<span class="count">${S.snap.marks.length}</span>` : ''}</button>`).join('')}</div></nav>`;
   return `<header class="titlebar" data-tauri-drag-region>
   <div class="brand">${logoTile(30)}<span>ON SCENE</span></div>
   ${tabs}
@@ -116,6 +118,7 @@ function main() {
     case 'schedule': return scheduleView();
     case 'marks': return marksView();
     case 'archive': return archiveView();
+    case 'player': return S.player ? playerView() : homeView();
     default: return homeView();
   }
 }
@@ -255,6 +258,41 @@ function thumbImg(id, big) {
   const src = `https://i.ytimg.com/vi/${id}/${big ? 'maxresdefault' : 'mqdefault'}.jpg`;
   return `<img src="${src}" alt="" loading="lazy" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://i.ytimg.com/vi/${id}/hqdefault.jpg'}else{this.remove()}">`;
 }
+
+// ---------------- 플레이어 ----------------
+function playerInfo() {
+  const id = (S.player.url.match(/[?&]v=([\w-]{11})/) || [])[1];
+  const s = S.snap;
+  const ch = s.channels.find((c) => c.onAir && c.onAir.videoId === id);
+  const ev = s.history.find((e) => e.videoId === id) || s.upcoming.find((u) => u.videoId === id);
+  return { id, live: !!ch, ch, title: ch ? ch.onAir.title : ev ? ev.title : '', channel: ch ? ch.name : ev ? ev.channel : '' };
+}
+
+function playerView() {
+  const p = playerInfo(), s = S.snap;
+  return `<div class="view player-view"><div class="player-bar">
+    ${p.live ? '<span class="pill red">LIVE</span>' : ''}
+    <div class="meta"><span class="t ellipsis">${esc(p.title || 'YouTube')}</span>${p.channel ? `<span class="s">${esc(p.channel)}</span>` : ''}</div>
+    ${p.live ? `<button class="btn sm" data-act="mark" data-handle="${esc(p.ch.handle)}">${icon('flag', 16)}마킹${s.settings.markHotkey ? `<span class="kbd">${esc(s.settings.markHotkey)}</span>` : ''}</button>` : ''}
+    <button class="ibtn sm" data-act="player-ext" aria-label="브라우저에서 열기" title="브라우저에서 열기">${icon('ext', 16)}</button>
+    <button class="ibtn sm" data-act="player-close" aria-label="플레이어 닫기" title="플레이어 닫기">${icon('x', 16)}</button>
+  </div><div id="player-slot" class="player-slot"><div class="empty-mini">불러오는 중</div></div></div>`;
+}
+
+// 플레이어 웹뷰를 화면이 비워둔 자리에 맞추기. 자리가 안 보이면 숨겨요.
+let lastBounds = '';
+function syncPlayer() {
+  if (!isApp) return;
+  const slot = document.getElementById('player-slot');
+  const show = slot && S.tab === 'player' && S.player && !S.settingsOpen && !S.addOpen && S.snap.settings.onboarded;
+  const r = show ? slot.getBoundingClientRect() : { x: 0, y: 0, width: 0, height: 0 };
+  const b = [r.x, r.y, r.width, r.height].map(Math.round);
+  const key = b.join(',');
+  if (key === lastBounds) return;
+  lastBounds = key;
+  call('player_bounds', { x: b[0], y: b[1], w: b[2], h: b[3] });
+}
+new ResizeObserver(() => syncPlayer()).observe(document.documentElement);
 
 // ---------------- 일정 ----------------
 function scheduleView() {
@@ -442,7 +480,7 @@ let toastTimer;
 function toast(msg) {
   document.querySelector('.toast')?.remove();
   const el = document.createElement('div');
-  el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg;
+  el.className = S.tab === 'player' && S.player ? 'toast top' : 'toast'; el.setAttribute('role', 'status'); el.textContent = msg;
   document.body.appendChild(el);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.remove(), 2400);
@@ -495,6 +533,8 @@ const actions = {
   hotkey: () => { S.listening = !S.listening; render(); },
   quit: () => call('quit_app'),
   'legacy-off': async () => { try { await call('disable_legacy'); S.legacy = false; render(); toast('다음부터 예전 버전은 실행되지 않아요. 트레이에 남은 예전 아이콘은 종료해 주세요.'); } catch (e) { toast(String(e)); } },
+  'player-close': () => { call('player_close'); S.player = null; S.tab = 'home'; lastBounds = ''; render(); },
+  'player-ext': async () => { const u = (await call('player_url')) || S.player.url; openUrl(u, true); },
   'open-log': () => call('open_log_folder').catch((e) => toast(String(e))),
   'check-update': async () => {
     try { const u = await call('check_update'); S.update = u; render(); toast(u ? `새 버전 ${u.version}이 있어요` : '지금이 최신 버전이에요'); } catch (e) { toast(String(e)); }
@@ -586,5 +626,6 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   on('snapshot', (snap) => { S.snap = snap; render(); });
   on('update', (u) => { S.update = u; render(); });
   on('notice', (m) => toast(m));
+  on('player-open', (url) => { S.player = { url }; S.tab = 'player'; S.settingsOpen = false; S.addOpen = false; lastBounds = ''; render(); });
   S.browsers = await call('browsers_installed').catch(() => []);
 })();
