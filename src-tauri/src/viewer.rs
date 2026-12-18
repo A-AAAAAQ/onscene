@@ -68,14 +68,16 @@ pub fn open_video(app: &AppHandle, url: &str) -> Result<(), String> {
     }
     let in_app = app.state::<Arc<Shared>>().engine.lock().unwrap().settings.open_in_app;
     if in_app {
-        open(app, url)
+        // 앱 안 플레이어를 못 열면 브라우저로라도 열어요
+        open(app, url).or_else(|_| tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string()))
     } else {
         tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
     }
 }
 
+/// async 명령이어야 해요 (popup_open 설명 참고)
 #[tauri::command]
-pub fn open_video_cmd(app: AppHandle, url: String, external: Option<bool>) -> Result<(), String> {
+pub async fn open_video_cmd(app: AppHandle, url: String, external: Option<bool>) -> Result<(), String> {
     if external.unwrap_or(false) {
         if !is_youtube(&url) {
             return Err("유튜브 주소만 열 수 있어요".into());

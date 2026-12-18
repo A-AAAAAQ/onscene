@@ -143,7 +143,9 @@ pub fn popup_hide(app: AppHandle) {
 }
 
 /// 카드를 눌렀을 때: 설정에 따라 앱 안 플레이어나 브라우저로 열기
+/// 창을 새로 만드는 명령은 반드시 async여야 해요. 윈도우에서 동기 명령 안에서
+/// 창을 만들면 메인 스레드가 멈춰서 흰 화면으로 굳어요.
 #[tauri::command]
-pub fn popup_open(app: AppHandle, url: String) -> Result<(), String> {
+pub async fn popup_open(app: AppHandle, url: String) -> Result<(), String> {
     crate::viewer::open_video(&app, &url)
 }
