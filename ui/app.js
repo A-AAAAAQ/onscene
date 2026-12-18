@@ -12,6 +12,7 @@ const S = {
   listening: false,
   addErr: '',
   update: null,
+  browsers: [],
   addOpen: false,
   tlAll: false,
   updating: false,
@@ -382,6 +383,7 @@ function setGeneral() {
   return `${pageHead('일반', '')}<div class="panel section">
   ${srow('컴퓨터를 켤 때 실행', '트레이에서 조용히 시작해요', sw('launchAtStartup', s.launchAtStartup, '시작 시 실행'))}
   ${srow('방송을 앱 안에서 보기', '끄면 기본 브라우저로 열어요. 앱 안 플레이어에서도 채팅과 댓글을 쓸 수 있어요(유튜브 로그인 필요)', sw('openInApp', s.openInApp !== false, '방송을 앱 안에서 보기'))}
+  ${srow('바깥 브라우저', '브라우저에서 열 때 쓸 브라우저예요', `<select class="select" data-set="browser">${[['default', '윈도우 기본 브라우저'], ['chrome', 'Chrome'], ['edge', 'Edge']].filter(([v]) => v === 'default' || S.browsers.includes(v) || s.browser === v).map(([v, l]) => `<option value="${v}" ${(s.browser || 'default') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
   ${srow('확인 주기', '짧을수록 빨리 알지만 요청이 늘어요', `<select class="select" data-set="intervalSec">${[30, 60, 120, 300].map((v) => `<option value="${v}" ${s.intervalSec === v ? 'selected' : ''}>${v < 60 ? `${v}초` : `${v / 60}분`}마다</option>`).join('')}</select>`)}
   ${srow('테마', '', `<select class="select" data-set="theme">${[['system', '시스템 설정 따르기'], ['dark', '어둡게'], ['light', '밝게']].map(([v, l]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
   </div>`;
@@ -390,7 +392,7 @@ function setGeneral() {
 function setAbout() {
   return `${pageHead('정보', '')}<div class="panel about">${mascot('watch', 72, { bg: 'var(--panel)' })}<div class="meta"><span class="t" style="font-size:16px;font-weight:700">ON SCENE ${esc(S.snap.version)}</span>
   <span class="s">비공식 팬 제작 · 비상업 · 유튜브와 관련 없는 개인 프로젝트예요</span><span class="s">아무 데이터도 수집하거나 보내지 않아요. 모든 기록은 이 컴퓨터에만 저장돼요.</span></div></div>
-  <div class="panel section">${srow('업데이트', S.update ? `새 버전 ${esc(S.update.version)}이 있어요` : '새 버전이 나오면 자동으로 알려드려요', `<button class="btn sm" data-act="${S.update ? 'install-update' : 'check-update'}">${S.update ? '지금 업데이트' : '확인'}</button>`)}${srow('글꼴', 'Noto Sans KR · SIL Open Font License', '')}${srow('앱 종료', '트레이에서도 사라지고 알림이 멈춰요', `<button class="btn sm" data-act="quit">종료</button>`)}</div>`;
+  <div class="panel section">${srow('업데이트', S.update ? `새 버전 ${esc(S.update.version)}이 있어요` : '새 버전이 나오면 자동으로 알려드려요', `<button class="btn sm" data-act="${S.update ? 'install-update' : 'check-update'}">${S.update ? '지금 업데이트' : '확인'}</button>`)}${srow('오류 기록', '문제가 생기면 이 파일을 보내주세요', `<button class="btn sm" data-act="open-log">폴더 열기</button>`)}${srow('글꼴', 'Noto Sans KR · SIL Open Font License', '')}${srow('앱 종료', '트레이에서도 사라지고 알림이 멈춰요', `<button class="btn sm" data-act="quit">종료</button>`)}</div>`;
 }
 
 // ---------------- 채널 추가 창 ----------------
@@ -493,6 +495,7 @@ const actions = {
   hotkey: () => { S.listening = !S.listening; render(); },
   quit: () => call('quit_app'),
   'legacy-off': async () => { try { await call('disable_legacy'); S.legacy = false; render(); toast('다음부터 예전 버전은 실행되지 않아요. 트레이에 남은 예전 아이콘은 종료해 주세요.'); } catch (e) { toast(String(e)); } },
+  'open-log': () => call('open_log_folder').catch((e) => toast(String(e))),
   'check-update': async () => {
     try { const u = await call('check_update'); S.update = u; render(); toast(u ? `새 버전 ${u.version}이 있어요` : '지금이 최신 버전이에요'); } catch (e) { toast(String(e)); }
   },
@@ -527,7 +530,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.set) {
-    const v = el.dataset.set === 'theme' ? el.value : Number(el.value);
+    const v = ['theme', 'browser'].includes(el.dataset.set) ? el.value : Number(el.value);
     saveSettings({ [el.dataset.set]: v });
   }
 });
@@ -582,4 +585,6 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   render();
   on('snapshot', (snap) => { S.snap = snap; render(); });
   on('update', (u) => { S.update = u; render(); });
+  on('notice', (m) => toast(m));
+  S.browsers = await call('browsers_installed').catch(() => []);
 })();

@@ -74,6 +74,8 @@ function toast({ kind, data }) {
   el.className = 'toastcard';
   if (kind === 'mark') {
     el.innerHTML = `${mascot('mark', 40, { bg: 'var(--panel)' })}<div class="grow"><div class="t">마킹했어요</div><div class="s ellipsis">${esc(data.title)} · <span class="tc mono">${data.offsetSec != null ? clock(data.offsetSec) : ''}</span></div></div>`;
+  } else if (kind === 'notice') {
+    el.innerHTML = `${mascot('off', 40, { bg: 'var(--panel)' })}<div class="grow"><div class="s">${esc(data)}</div></div>`;
   } else {
     el.innerHTML = `${mascot('sleep', 40, { bg: 'var(--panel)' })}<div class="grow"><div class="t">마킹하지 못했어요</div><div class="s">${esc(data)}</div></div>`;
   }
@@ -92,6 +94,7 @@ document.head.appendChild(style);
   on('snapshot', (s) => applyTheme(s.settings.theme));
   on('alert', show);
   on('toast', toast);
+  on('notice', (m) => toast({ kind: 'notice', data: m }));
   // 브라우저 미리보기: ?demo 로 카드 모양 확인
   if (!isApp && location.search.includes('demo')) {
     const now = new Date();

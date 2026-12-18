@@ -3,6 +3,7 @@ mod tray;
 mod popup;
 mod update;
 mod viewer;
+mod browser;
 
 use chrono::Utc;
 use onscene_core::{fetch::HttpFetcher, model::*, Engine};
@@ -348,6 +349,8 @@ pub fn run() {
             popup::popup_open,
             update::check_update,
             viewer::open_video_cmd,
+            browser::open_log_folder,
+            browser::browsers_installed,
             update::install_update,
         ])
         .run(tauri::generate_context!())

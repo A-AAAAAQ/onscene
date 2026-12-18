@@ -21,7 +21,7 @@ const snap = {
   nextRun: iso(now + 40e3),
   settings: {
     intervalSec: 60, popupSeconds: 20, sound: true, theme: q.get('theme') || 'dark', launchAtStartup: true,
-    autoOpen: false, alertScheduled: true, markHotkey: 'Ctrl+Shift+M', onboarded: !q.has('empty'), paused: false, deferFullscreen: true, openInApp: true,
+    autoOpen: false, alertScheduled: true, markHotkey: 'Ctrl+Shift+M', onboarded: !q.has('empty'), paused: false, deferFullscreen: true, openInApp: true, browser: 'default',
     channels: q.has('empty') ? [] : [
       { handle: '@RESCENE_official', name: '리센느', live: true, premiere: true, enabled: true },
       { handle: '@helloiamwoninicetomeetyou', name: '원이', live: false, premiere: true, enabled: true },
@@ -105,6 +105,7 @@ export async function mockCall(cmd, a) {
     case 'delete_mark': snap.marks = snap.marks.filter((m) => m.id !== a.id); break;
     case 'clear_history': snap.history = []; break;
     case 'legacy_status': return q.has('legacy');
+    case 'browsers_installed': return ['chrome'];
     default: return null;
   }
   setTimeout(() => emit('snapshot', views()), 0);

@@ -1,6 +1,6 @@
 [package]
 name = "onscene"
-version = "0.1.2"
+version = "0.1.3"
 description = "ON SCENE - YouTube live & premiere alerts"
 edition = "2021"
 

@@ -2,7 +2,7 @@
 //! 실시간 채팅과 댓글도 유튜브 그대로 쓸 수 있어요 (로그인은 이 창에서 한 번).
 //! 이 창에는 앱 기능 권한을 주지 않아요 (capabilities에 없는 창).
 
-use crate::Shared;
+use crate::{browser, Shared};
 use std::sync::Arc;
 use tauri::{webview::NewWindowResponse, AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
@@ -37,22 +37,23 @@ pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
         let _ = w.set_focus();
         return Ok(());
     }
+    let (a1, a2) = (app.clone(), app.clone());
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(u))
         .title("ON SCENE 플레이어")
         .inner_size(1280.0, 760.0)
         .min_inner_size(640.0, 400.0)
         .center()
-        .on_navigation(|url| {
+        .on_navigation(move |url| {
             if allowed(url) {
                 return true;
             }
-            let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+            let _ = browser::open_external(&a1, url.as_str());
             false
         })
-        .on_new_window(|url, _| {
+        .on_new_window(move |url, _| {
             // 새 창으로 열리는 링크는 유튜브면 이 창에서, 아니면 브라우저로
             if !allowed(&url) {
-                let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+                let _ = browser::open_external(&a2, url.as_str());
             }
             NewWindowResponse::Deny
         })
@@ -68,10 +69,14 @@ pub fn open_video(app: &AppHandle, url: &str) -> Result<(), String> {
     }
     let in_app = app.state::<Arc<Shared>>().engine.lock().unwrap().settings.open_in_app;
     if in_app {
-        // 앱 안 플레이어를 못 열면 브라우저로라도 열어요
-        open(app, url).or_else(|_| tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string()))
+        // 앱 안 플레이어를 못 열면 이유를 남기고 브라우저로라도 열어요
+        open(app, url).or_else(|e| {
+            browser::log(app, &format!("앱 안 플레이어 열기 실패: {e}"));
+            browser::notice(app, &format!("앱 안 플레이어를 열지 못해서 브라우저로 열었어요 ({e})"));
+            browser::open_external(app, url)
+        })
     } else {
-        tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+        browser::open_external(app, url)
     }
 }
 
@@ -82,7 +87,7 @@ pub async fn open_video_cmd(app: AppHandle, url: String, external: Option<bool>)
         if !is_youtube(&url) {
             return Err("유튜브 주소만 열 수 있어요".into());
         }
-        return tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string());
+        return browser::open_external(&app, &url);
     }
     open_video(&app, &url)
 }

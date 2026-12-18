@@ -41,6 +41,8 @@ pub struct Settings {
     pub defer_fullscreen: bool,
     /// 방송을 앱 안 플레이어 창에서 열기 (끄면 기본 브라우저)
     pub open_in_app: bool,
+    /// 바깥 브라우저: "default" | "chrome" | "edge"
+    pub browser: String,
     pub channels: Vec<ChannelCfg>,
 }
 
@@ -59,6 +61,7 @@ impl Default for Settings {
             paused: false,
             defer_fullscreen: true,
             open_in_app: true,
+            browser: "default".into(),
             channels: vec![],
         }
     }
